@@ -460,14 +460,13 @@ class Playing extends Phaser.Scene {
     this.tombstones.add(new Tombstone(this, tombstone));
     findAndDestroyById(tombstone.player_id, this.enemies);
     // After the enemy sprite is gone: a player who died in the same tick is
-    // never followed. The tombstone carries no killer: follow the first one
-    // left.
+    // never followed. Follow the killer first, else the first one left.
     if (
       this.player &&
       tombstone.player_id === this.player.id &&
       !this.spectator
     ) {
-      this.spectator = new Spectator(this, this.enemies);
+      this.spectator = new Spectator(this, this.enemies, tombstone.killerId);
     }
   }
 

@@ -114,6 +114,8 @@ export type pickedSpoilSocketData = {
 
 export interface ITombStone {
   player_id: PlayerId;
+  /** Owner of the fire that killed; can equal player_id. */
+  killerId: PlayerId;
   tombId: string;
   col: number;
   row: number;
