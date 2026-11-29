@@ -18,6 +18,7 @@ import {
   Tombstone,
 } from "@/game/entities";
 import { SimBomb, SimWorld } from "@/game/sim/step";
+import { Spectator } from "@/game/spectator";
 import { resetTouchInput } from "@/game/touchInput";
 import {
   EXPLOSION_TIME,
@@ -84,6 +85,8 @@ class Playing extends Phaser.Scene {
   // One end sequence per match: the first of "player win" / "end game"
   // starts it, the other one reuses the same promise.
   private endSequence: Promise<void> | null = null;
+  // Set when the local player dies: the camera follows a living player.
+  private spectator: Spectator | null = null;
   // Set once shutdown() ran. After an await, the scene may be gone
   // (end game teardown or Phaser.Game destroyed on a route change).
   private isShutDown = false;
@@ -109,6 +112,7 @@ class Playing extends Phaser.Scene {
     this.byIdx = new Map();
     this.hiddenUntil = new Map();
     this.playerIdx = undefined;
+    this.spectator = null;
   }
 
   create() {
@@ -144,6 +148,7 @@ class Playing extends Phaser.Scene {
       }
       this.player.render(this.stepAccumulator / TICK_MS, delta);
     }
+    this.spectator?.update();
 
     this.renderRemotePlayers();
   }
@@ -454,6 +459,16 @@ class Playing extends Phaser.Scene {
     }
     this.tombstones.add(new Tombstone(this, tombstone));
     findAndDestroyById(tombstone.player_id, this.enemies);
+    // After the enemy sprite is gone: a player who died in the same tick is
+    // never followed. The tombstone carries no killer: follow the first one
+    // left.
+    if (
+      this.player &&
+      tombstone.player_id === this.player.id &&
+      !this.spectator
+    ) {
+      this.spectator = new Spectator(this, this.enemies);
+    }
   }
 
   private onPlayerWin() {
@@ -500,6 +515,9 @@ class Playing extends Phaser.Scene {
 
     clientSocket.emit("leave game");
 
+    // Before the enemies: their destroy must not move the camera
+    this.stopSpectating();
+
     if (this.player) {
       this.player.resetProperties();
       this.player.removeKeyboard();
@@ -525,12 +543,18 @@ class Playing extends Phaser.Scene {
     this.isShutDown = true;
     window.removeEventListener("blur", this.onWindowBlur);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
+    this.stopSpectating();
     this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCameraToMap, this);
     for (const [event, handler] of this.socketHandlers) {
       clientSocket.off(event, handler);
     }
     this.socketHandlers = [];
     resetTouchInput();
+  }
+
+  private stopSpectating() {
+    this.spectator?.destroy();
+    this.spectator = null;
   }
 
   // Phaser clamps the scroll to the camera bounds, so a map smaller than the
